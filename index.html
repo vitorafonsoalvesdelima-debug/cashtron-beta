@@ -221,14 +221,14 @@
 
   <section class="notice" aria-label="Como funciona esta beta">
     <h2>Beta para testers — alimenta com os teus dados</h2>
-    <p>Nesta versão os dados vivem <b>nesta sessão</b>: regista contas, receitas e despesas à vontade, mas
-    <b>exporta o backup (JSON) antes de fechar</b> e importa-o ao reabrir para continuares onde estavas.
-    Nada sai do teu telemóvel — o ficheiro fica contigo.</p>
+    <p>Os teus dados ficam <b>guardados automaticamente neste telemóvel</b>: regista contas, receitas e
+    despesas à vontade, fecha e reabre quando quiseres — continuas onde estavas.
+    Nada sai do teu telemóvel. O backup (JSON) fica como cópia extra, para trocares de telemóvel.</p>
     <div class="row">
       <button class="btn primary small" id="noticeExport"></button>
       <button class="btn small" id="noticeImport"></button>
     </div>
-    <p class="dirty" id="dirtyNote">● Tens alterações por exportar — guarda o backup antes de fechar.</p>
+    <p class="dirty" id="saveNote" role="alert">● Este browser não deixou guardar os dados automaticamente — exporta o backup (JSON) antes de fechar.</p>
   </section>
 
   <div class="monthnav">
@@ -321,7 +321,7 @@ var CAT_SEED = [
 ];
 var ACC_KINDS = { conta:["Conta","bank","#00e5ff"], cartao:["Cartão","card","#ff2a6d"], dinheiro:["Dinheiro","cash","#3dff8f"], poupanca:["Poupança","piggy","#64ffda"] };
 
-/* ================= estado (só nesta sessão) ================= */
+/* ================= estado (guardado neste telemóvel) ================= */
 var seq = 1;
 function nid(){ return seq++; }
 function seedState(){
@@ -345,13 +345,45 @@ function seedState(){
   };
 }
 var S = seedState();
+var STORAGE_KEY = "cashtron-beta-v1";
+var storageOk = true;
+function validState(st){
+  return !!st && Array.isArray(st.accounts) && Array.isArray(st.categories) &&
+         Array.isArray(st.movements) && Array.isArray(st.bills);
+}
+function loadPersisted(){
+  try{
+    var raw = window.localStorage.getItem(STORAGE_KEY);
+    if(!raw) return;
+    var data = JSON.parse(raw);
+    var st = data && data.state ? data.state : data;
+    if(!validState(st)) return;
+    S = st;
+    var maxId = 0;
+    [S.accounts,S.categories,S.movements,S.bills].forEach(function(list){
+      list.forEach(function(x){ if(x && x.id>maxId) maxId = x.id; });
+    });
+    seq = Math.max((data && data.seq)||0, maxId+1);
+    if(data && typeof data.soundOn === "boolean") soundOn = data.soundOn;
+  }catch(e){ storageOk = false; }
+}
+function saveState(){
+  try{
+    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(
+      {app:"cashtron-beta", version:2, seq:seq, soundOn:soundOn, state:S}));
+    storageOk = true;
+  }catch(e){ storageOk = false; }
+  var note = document.getElementById("saveNote");
+  if(note) note.classList.toggle("on", !storageOk);
+  return storageOk;
+}
 var view = "inicio";
 var today = new Date();
 var curY = today.getFullYear(), curM = today.getMonth(); /* 0-11 */
 var movFilter = "todos", movSearch = "";
 var openCats = {};
-var dirty = false;
 var soundOn = true;
+loadPersisted();
 
 /* ================= utilidades ================= */
 function esc(s){ return String(s==null?"":s).replace(/[&<>"']/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];}); }
@@ -390,8 +422,6 @@ function catPath(cat){
   return cat.name;
 }
 function parentOf(cat){ return cat && cat.parentId ? catById(cat.parentId) : cat; }
-function markDirty(){ dirty = true; document.getElementById("dirtyNote").classList.add("on"); }
-function markClean(){ dirty = false; document.getElementById("dirtyNote").classList.remove("on"); }
 
 /* saldos: inicial + movimentos pagos até ao fim do mês em vista */
 function accountBalance(acc, y, m){
@@ -550,7 +580,7 @@ function renderInicio(){
     html += '<section class="card"><h2>Começa em 3 passos</h2><div class="steps">'
       + '<div class="step"><span class="n">1</span><p><b>Define o saldo inicial</b> das tuas contas em <b>Contas</b> (toca numa conta e escreve quanto tens agora).</p></div>'
       + '<div class="step"><span class="n">2</span><p><b>Regista movimentos</b> no botão <b>+</b>: ordenado, supermercado, renda… com categoria e conta.</p></div>'
-      + '<div class="step"><span class="n">3</span><p><b>Exporta o backup</b> antes de fechar e importa-o ao reabrir — é assim que os teus dados continuam contigo nesta beta.</p></div>'
+      + '<div class="step"><span class="n">3</span><p><b>Fecha e reabre à vontade</b> — os dados ficam guardados neste telemóvel. Em <b>Mais</b> podes exportar um backup extra quando quiseres.</p></div>'
       + '</div><div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:14px">'
       + '<button class="btn primary small" data-goto="contas">Definir saldos</button>'
       + '<button class="btn small" id="loadDemo">Ver com dados de exemplo</button>'
@@ -734,8 +764,9 @@ function renderCategorias(){
 /* ================= vista: Mais ================= */
 function renderMais(){
   var html = '<section class="card"><h2>Backup dos teus dados</h2>'
-    + '<p class="note" style="margin-top:0">Nesta beta os dados vivem nesta sessão. O <b>backup JSON</b> é a tua memória: '
-    + 'exporta antes de fechar, guarda o ficheiro (Ficheiros, Drive, email para ti) e importa-o ao reabrir. '
+    + '<p class="note" style="margin-top:0">Os dados são <b>guardados automaticamente neste telemóvel</b>, '
+    + 'sem precisares de fazer nada. O <b>backup JSON</b> é uma cópia extra: guarda o ficheiro '
+    + '(Ficheiros, Drive, email para ti) para trocares de telemóvel ou por precaução. '
     + 'O <b>CSV</b> serve para abrires os movimentos numa folha de cálculo.</p>'
     + '<div style="display:grid;gap:9px;margin-top:12px">'
     + '<button class="btn primary block" id="expJson">'+icon("download")+' Exportar backup (JSON)</button>'
@@ -747,14 +778,14 @@ function renderMais(){
     + '<p class="note" style="margin-top:0">Para abrires o CashTron como uma app, a partir do browser do telemóvel:</p>'
     + '<p class="note"><b>iPhone (Safari):</b> botão Partilhar → <b>Adicionar ao ecrã principal</b>.<br>'
     + '<b>Android (Chrome):</b> menu ⋮ → <b>Adicionar ao ecrã principal</b> / Instalar app.</p>'
-    + '<p class="note">Fica com ícone próprio e abre em ecrã inteiro. Lembra-te: mesmo instalado, nesta beta continuas a precisar do backup JSON para os dados passarem de sessão para sessão.</p></section>'
+    + '<p class="note">Fica com ícone próprio e abre em ecrã inteiro, com os dados guardados no telemóvel. Dica: instala primeiro e usa sempre pelo ícone, para os dados ficarem sempre no mesmo sítio.</p></section>'
 
     + '<section class="card"><h2>Feedback de tester</h2>'
     + '<p class="note" style="margin-top:0">Testaste? Copia o guião, responde em 2 minutos e envia a quem te deu o link. É isto que faz a próxima versão melhor.</p>'
     + '<button class="btn magenta block" id="copyFeedback">'+icon("copy")+' Copiar guião de feedback</button></section>'
 
     + '<section class="card"><h2>Zona de perigo</h2>'
-    + '<p class="note" style="margin-top:0">Apaga contas, movimentos e contas a pagar desta sessão e volta às categorias de origem. Exporta o backup antes, se quiseres guardar alguma coisa.</p>'
+    + '<p class="note" style="margin-top:0">Apaga contas, movimentos e contas a pagar guardados neste telemóvel e volta às categorias de origem. Exporta o backup antes, se quiseres guardar alguma coisa.</p>'
     + '<button class="btn danger block" id="wipeAll">'+icon("trash")+' Apagar tudo e recomeçar</button></section>';
 
   document.getElementById("view-mais").innerHTML = html;
@@ -763,8 +794,8 @@ function renderMais(){
   document.getElementById("expCsv").addEventListener("click", exportCsv);
   document.getElementById("copyFeedback").addEventListener("click", copyFeedback);
   document.getElementById("wipeAll").addEventListener("click", function(){
-    confirmSheet("Apagar tudo?", "Contas, movimentos e contas a pagar desta sessão são apagados e as categorias voltam à estrutura de origem. Sem backup exportado, não há como recuperar.", "Apagar tudo", function(){
-      S = seedState(); openCats = {}; markClean(); sndBad(); render(); toast("Tudo apagado. Recomeço limpo.");
+    confirmSheet("Apagar tudo?", "Contas, movimentos e contas a pagar guardados neste telemóvel são apagados e as categorias voltam à estrutura de origem. Sem backup exportado, não há como recuperar.", "Apagar tudo", function(){
+      S = seedState(); openCats = {}; saveState(); sndBad(); render(); toast("Tudo apagado. Recomeço limpo.");
     });
   });
 }
@@ -861,7 +892,7 @@ function movementForm(mv){
     if(del) del.addEventListener("click", function(){
       S.movements = S.movements.filter(function(x){return x.id!==mv.id;});
       S.bills.forEach(function(b){ if(b.movementId===mv.id){ b.paid=false; b.movementId=null; } });
-      markDirty(); sndBad(); closeSheet(); render(); toast("Movimento apagado.");
+      saveState(); sndBad(); closeSheet(); render(); toast("Movimento apagado.");
     });
     document.getElementById("fSave").addEventListener("click", function(){
       var amount = parseMoney(document.getElementById("fAmount").value);
@@ -887,7 +918,7 @@ function movementForm(mv){
       }
       if(isNew){ data.id = nid(); data.billId = null; S.movements.push(data); }
       else { Object.assign(mv, data); }
-      markDirty();
+      saveState();
       if(kind==="despesa") sndBad(); else sndGood();
       closeSheet(); render();
       toast(kind==="receita" ? "Receita registada. Boa!" : kind==="transferencia" ? "Transferência feita." : "Despesa registada.");
@@ -922,7 +953,7 @@ function accountForm(acc){
             || S.bills.some(function(b){return b.accountId===acc.id;});
     if(used){ toast("Esta conta tem movimentos — apaga-os ou muda-os primeiro.", true); sndBad(); return; }
     S.accounts = S.accounts.filter(function(a){return a.id!==acc.id;});
-    markDirty(); sndBad(); closeSheet(); render(); toast("Conta apagada.");
+    saveState(); sndBad(); closeSheet(); render(); toast("Conta apagada.");
   });
   document.getElementById("fSave").addEventListener("click", function(){
     var name = document.getElementById("fName").value.trim();
@@ -932,7 +963,7 @@ function accountForm(acc){
     if(initial==null) initial = 0;
     var data = {name:name, kind:document.getElementById("fKind").value, initial:initial};
     if(isNew){ data.id = nid(); S.accounts.push(data); } else Object.assign(acc, data);
-    markDirty(); sndGood(); closeSheet(); render(); toast(isNew?"Conta criada.":"Conta guardada.");
+    saveState(); sndGood(); closeSheet(); render(); toast(isNew?"Conta criada.":"Conta guardada.");
   });
 }
 
@@ -977,7 +1008,7 @@ function billForm(bill){
     if(del) del.addEventListener("click", function(){
       if(bill.movementId) S.movements = S.movements.filter(function(m){return m.id!==bill.movementId;});
       S.bills = S.bills.filter(function(b){return b.id!==bill.id;});
-      markDirty(); sndBad(); closeSheet(); render(); toast("Conta apagada.");
+      saveState(); sndBad(); closeSheet(); render(); toast("Conta apagada.");
     });
     document.getElementById("fSave").addEventListener("click", function(){
       var amount = parseMoney(document.getElementById("fAmount").value);
@@ -1000,7 +1031,7 @@ function billForm(bill){
                                     categoryId:data.categoryId, accountId:data.accountId});
         }
       }
-      markDirty(); sndGood(); closeSheet(); render(); toast(isNew?"Conta adicionada.":"Conta guardada.");
+      saveState(); sndGood(); closeSheet(); render(); toast(isNew?"Conta adicionada.":"Conta guardada.");
     });
   }
   draw();
@@ -1019,7 +1050,7 @@ function toggleBill(bill){
     if(bill.kind==="despesa") sndBad(); else sndGood();
     toast(bill.kind==="despesa" ? "Pago e registado como despesa." : "Recebido e registado como receita.");
   }
-  markDirty(); render();
+  saveState(); render();
 }
 
 /* ================= formulário: categoria ================= */
@@ -1067,7 +1098,7 @@ function categoryForm(cat, parentId){
     S.movements.forEach(function(m){ if(m.categoryId===cat.id) m.categoryId = null; });
     S.bills.forEach(function(b){ if(b.categoryId===cat.id) b.categoryId = null; });
     S.categories = S.categories.filter(function(c){return c.id!==cat.id;});
-    markDirty(); sndBad(); closeSheet(); render(); toast("Categoria apagada. Os movimentos ficaram sem categoria.");
+    saveState(); sndBad(); closeSheet(); render(); toast("Categoria apagada. Os movimentos ficaram sem categoria.");
   });
   document.getElementById("fSave").addEventListener("click", function(){
     var name = document.getElementById("fName").value.trim();
@@ -1090,7 +1121,7 @@ function categoryForm(cat, parentId){
         S.categories.forEach(function(c){ if(c.parentId===cat.id) c.kind = data.kind; });
       }
     }
-    markDirty(); sndGood(); closeSheet(); render(); toast(isNew?"Categoria criada.":"Categoria guardada.");
+    saveState(); sndGood(); closeSheet(); render(); toast(isNew?"Categoria criada.":"Categoria guardada.");
   });
 }
 
@@ -1106,8 +1137,8 @@ function download(filename, text, type){
 function exportJson(){
   var payload = {app:"cashtron-beta", version:1, exportedAt:new Date().toISOString(), seq:seq, state:S};
   download("cashtron-backup-"+todayIso()+".json", JSON.stringify(payload,null,2));
-  markClean(); sndGood();
-  toast("Backup exportado. Guarda o ficheiro — é a memória dos teus dados.");
+  saveState(); sndGood();
+  toast("Backup exportado — cópia extra guardada contigo.");
 }
 function exportCsv(){
   var rows = [["Data","Tipo","Descrição","Categoria","Conta","Conta destino","Valor (€)","Pago"]];
@@ -1130,17 +1161,14 @@ function importJsonFile(file){
     try{
       var data = JSON.parse(String(reader.result));
       var st = data && data.state ? data.state : data;
-      if(!st || !Array.isArray(st.accounts) || !Array.isArray(st.categories) ||
-         !Array.isArray(st.movements) || !Array.isArray(st.bills)){
-        throw new Error("formato");
-      }
+      if(!validState(st)) throw new Error("formato");
       S = st;
       var maxId = 0;
       [S.accounts,S.categories,S.movements,S.bills].forEach(function(list){
         list.forEach(function(x){ if(x.id>maxId) maxId = x.id; });
       });
       seq = Math.max(data.seq||0, maxId+1);
-      markClean(); sndGood(); render();
+      saveState(); sndGood(); render();
       toast("Backup importado: "+S.movements.length+" movimento(s), "+S.accounts.length+" conta(s). Bem-vindo de volta!");
     }catch(e){
       sndBad(); toast("Esse ficheiro não é um backup do CashTron. Escolhe o JSON exportado pela app.", true);
@@ -1153,8 +1181,8 @@ function copyFeedback(){
     + "1) Conseguiste registar as tuas contas e movimentos sem ajuda? Onde ficaste preso?\n"
     + "2) As categorias chegam para a tua vida real? Falta alguma?\n"
     + "3) O saldo, o disponível até ao fim do mês e os limites fazem sentido para ti?\n"
-    + "4) Exportar/importar o backup foi fácil? Farias isto todos os dias?\n"
-    + "5) De 0 a 10, usarias o CashTron a sério se guardasse os dados sozinho? Porquê?\n"
+    + "4) Os dados ficaram guardados ao fechar e reabrir? Exportar/importar o backup foi fácil?\n"
+    + "5) De 0 a 10, usarias o CashTron a sério no dia a dia? Porquê?\n"
     + "Extra: o que mudavas já amanhã?";
   function done(){ sndGood(); toast("Guião copiado — cola numa mensagem e responde."); }
   if(navigator.clipboard && navigator.clipboard.writeText){
@@ -1202,7 +1230,7 @@ function loadDemo(){
   S.bills.push({id:nid(),kind:"despesa",description:"Eletricidade (exemplo)",amount:5400,
     dueDate:isoDate(new Date(y,m+1,15)),categoryId:catId("Casa","Luz/Água/Gás"),
     accountId:acc.id,paid:false,movementId:null});
-  markDirty(); sndGood(); render();
+  saveState(); sndGood(); render();
   toast("Exemplo carregado — valores fictícios. Apaga em Mais quando quiseres os teus.");
 }
 
@@ -1288,7 +1316,7 @@ function init(){
   }
   drawSound();
   soundBtn.addEventListener("click", function(){
-    soundOn = !soundOn; drawSound();
+    soundOn = !soundOn; drawSound(); saveState();
     if(soundOn) sndGood();
     toast(soundOn ? "Sons ligados." : "Mudo. Silêncio no espaço.");
   });
@@ -1309,9 +1337,11 @@ function init(){
   });
   document.getElementById("scrim").addEventListener("click", closeSheet);
   document.addEventListener("keydown", function(ev){ if(ev.key==="Escape") closeSheet(); });
-  window.addEventListener("beforeunload", function(ev){
-    if(dirty){ ev.preventDefault(); ev.returnValue = ""; }
+  window.addEventListener("pagehide", saveState);
+  document.addEventListener("visibilitychange", function(){
+    if(document.visibilityState === "hidden") saveState();
   });
+  saveState(); /* primeira visita: fixa já as categorias de origem neste telemóvel */
   renderNav();
   render();
 }
