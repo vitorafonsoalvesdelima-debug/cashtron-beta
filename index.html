@@ -336,8 +336,9 @@ function seedState(){
   });
   return {
     accounts:[
+      {id:nid(),name:"Conta Ordenado",kind:"conta",initial:0},
       {id:nid(),name:"Carteira",kind:"dinheiro",initial:0},
-      {id:nid(),name:"Conta à Ordem",kind:"conta",initial:0}
+      {id:nid(),name:"Cartão Alimentação",kind:"cartao",initial:0}
     ],
     categories:cats,
     movements:[],
@@ -934,7 +935,7 @@ function accountForm(acc){
   var html = '<h2 id="sheetTitle">'+(isNew?"Nova conta":"Editar conta")+'</h2>'
     + '<p class="hint">O saldo inicial é quanto tens nesta conta <b>agora</b>, antes de registares movimentos. Depois o CashTron soma e subtrai por ti.</p>'
     + '<p class="form-err" id="fErr"></p>'
-    + field("Nome", '<input id="fName" type="text" placeholder="Ex.: Conta à Ordem, Carteira, Poupança…" value="'+esc(acc.name)+'" />')
+    + field("Nome", '<input id="fName" type="text" placeholder="Ex.: Conta Ordenado, Carteira, Cartão Alimentação…" value="'+esc(acc.name)+'" />')
     + '<div class="grid2">'
     + field("Tipo", '<select id="fKind">'+Object.keys(ACC_KINDS).map(function(k){
         return '<option value="'+k+'"'+(acc.kind===k?" selected":"")+'>'+ACC_KINDS[k][0]+'</option>';
